@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>My Mini DevTools</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+    background: #1e1e1e;
+    color: #fff;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    background: #2d2d2d;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid #444;
+  }
+  header h1 { font-size: 14px; color: #61dafb; }
+  .btns { display: flex; gap: 8px; }
+  button {
+    background: #007aff;
+    color: #fff;
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: bold;
+  }
+  button.reset { background: #555; }
+  .container {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  @media (min-width: 768px) {
+    .container { flex-direction: row; }
+  }
+  .editor-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    border-right: 1px solid #444;
+  }
+  textarea {
+    flex: 1;
+    width: 100%;
+    background: #1e1e1e;
+    color: #d4d4d4;
+    border: none;
+    padding: 12px;
+    font-family: Menlo, Monaco, monospace;
+    font-size: 15px;
+    line-height: 1.5;
+    resize: none;
+    outline: none;
+  }
+  .preview-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background: #fff;
+  }
+  iframe {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #fff;
+  }
+  .console-box {
+    height: 100px;
+    background: #111;
+    color: #0f0;
+    font-family: monospace;
+    font-size: 12px;
+    padding: 8px;
+    overflow-y: auto;
+    border-top: 1px solid #444;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>My Mini DevTools (自動保存中)</h1>
+  <div class="btns">
+    <button class="reset" onclick="resetCode()">リセット</button>
+    <button onclick="runCode()">▶ 実行</button>
+  </div>
+</header>
+
+<div class="container">
+  <div class="editor-area">
+    <textarea id="code" spellcheck="false" oninput="saveAndRun()"></textarea>
+  </div>
+
+  <div class="preview-area">
+    <iframe id="preview"></iframe>
+    <div class="console-box" id="console">--- Console Log ---<br></div>
+  </div>
+</div>
+
+<script>
+  const defaultCode = `<h1>あいうえお</h1>
+<h1 class="ao">かきくけこ</h1>
+
+<style>
+  h1 {
+    color: red;
+  }
+  .ao {
+    color: blue;
+  }
+</style>`;
+
+  function saveAndRun() {
+    const code = document.getElementById('code').value;
+    localStorage.setItem('my_saved_code', code);
+    runCode();
+  }
+
+  function resetCode() {
+    if (confirm('最初のコードに戻しますか？')) {
+      document.getElementById('code').value = defaultCode;
+      saveAndRun();
+    }
+  }
+
+  function runCode() {
+    const code = document.getElementById('code').value;
+    const preview = document.getElementById('preview');
+    const consoleBox = document.getElementById('console');
+    consoleBox.innerHTML = '--- Console Log ---<br>';
+
+    const hookScript = `
+      <script>
+        (function(){
+          const oldLog = console.log;
+          const oldErr = console.error;
+          console.log = function(...args) {
+            window.parent.postMessage({type: 'log', msg: args.join(' ')}, '*');
+            oldLog.apply(console, args);
+          };
+          console.error = function(...args) {
+            window.parent.postMessage({type: 'err', msg: args.join(' ')}, '*');
+            oldErr.apply(console, args);
+          };
+          window.onerror = function(msg, url, line) {
+            window.parent.postMessage({type: 'err', msg: msg + ' (行: ' + line + ')'}, '*');
+          };
+        })();
+      <\/script>
+    `;
+    preview.srcdoc = hookScript + code;
+  }
+
+  window.addEventListener('message', function(e) {
+    const consoleBox = document.getElementById('console');
+    if (e.data.type === 'log') {
+      consoleBox.innerHTML += '> ' + e.data.msg + '<br>';
+    } else if (e.data.type === 'err') {
+      consoleBox.innerHTML += '<span style="color:#ff5555;">[Error] ' + e.data.msg + '</span><br>';
+    }
+  });
+
+  window.onload = function() {
+    const saved = localStorage.getItem('my_saved_code');
+    document.getElementById('code').value = saved !== null ? saved : defaultCode;
+    runCode();
+  };
+</script>
+
+</body>
+</html>
